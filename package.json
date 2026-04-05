@@ -1,0 +1,72 @@
+import Anthropic from '@anthropic-ai/sdk'
+
+export const maxDuration = 60
+
+export async function POST(req) {
+  try {
+    const { pdfBase64 } = await req.json()
+
+    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY })
+
+    const response = await client.messages.create({
+      model: 'claude-opus-4-5',
+      max_tokens: 1500,
+      messages: [{
+        role: 'user',
+        content: [
+          {
+            type: 'document',
+            source: { type: 'base64', media_type: 'application/pdf', data: pdfBase64 }
+          },
+          {
+            type: 'text',
+            text: `Tu es expert-comptable spécialisé BNC. Analyse cette déclaration 2035 et extrais UNIQUEMENT ce JSON (sans markdown, sans backticks) :
+{
+  "nom": "<nom complet du déclarant>",
+  "annee": "<année des revenus déclarés>",
+  "siret": "<numéro SIRET>",
+  "activite": "<nature de l'activité>",
+  "recettesBrutes": <recettes brutes encaissées ligne AA>,
+  "recettesNettes": <montant net des recettes après déduction débours/rétrocessions>,
+  "gainsDiv": <gains divers ligne AB, 0 si absent>,
+  "achats": <achats consommables ligne BT, 0 si absent>,
+  "fraisPersonnel": <salaires nets versés aux salariés ligne BZ, 0 si absent>,
+  "chargesSocSalaries": <charges sociales sur salaires ligne BY, 0 si absent>,
+  "loyers": <loyers et charges locatives ligne BE, 0 si absent>,
+  "entretienReparations": <entretien et réparations ligne BF, 0 si absent>,
+  "petitOutillage": <petit outillage ligne BH, 0 si absent>,
+  "chauffageEau": <chauffage eau gaz électricité ligne BJ, 0 si absent>,
+  "honoraires": <honoraires ne constituant pas rétrocessions ligne BK, 0 si absent>,
+  "assurances": <primes d'assurances ligne BM, 0 si absent>,
+  "fraisVehicules": <frais de véhicules ligne BN, 0 si absent>,
+  "autresDeplacements": <autres frais de déplacements ligne BP, 0 si absent>,
+  "chargesSocPerso": <charges sociales personnelles obligatoires ligne BR total, 0 si absent>,
+  "cotisationsMadelin": <cotisations facultatives Madelin comprises dans BR, 0 si absent>,
+  "cotisationsPER": <cotisations nouveaux PER facultatifs compris dans BR, 0 si absent>,
+  "fraisReception": <frais de réception ligne BS, 0 si absent>,
+  "fournituresBureau": <fournitures bureau téléphone ligne BV, 0 si absent>,
+  "fraisActes": <frais d'actes et contentieux ligne BF (2035A), 0 si absent>,
+  "cotisationsSyndicales": <cotisations syndicales et professionnelles, 0 si absent>,
+  "autresFrais": <autres frais divers de gestion ligne BW, 0 si absent>,
+  "fraisFinanciers": <frais financiers ligne BU, 0 si absent>,
+  "amortissements": <dotation aux amortissements ligne CH, 0 si absent>,
+  "beneficeFiscal": <bénéfice fiscal déclaré page 1 ligne 1>,
+  "deficitFiscal": <déficit fiscal si applicable, 0 sinon>,
+  "totalCharges": <total des dépenses ligne 33 de la 2035A>
+}
+Si une valeur est absente ou illisible mets 0. Réponds UNIQUEMENT avec le JSON brut.`
+          }
+        ]
+      }]
+    })
+
+    const text = response.content.map(b => b.text || '').join('')
+    const clean = text.replace(/```json|```/g, '').trim()
+    const data = JSON.parse(clean)
+
+    return Response.json({ success: true, data })
+  } catch (err) {
+    console.error('Extract error:', err)
+    return Response.json({ success: false, error: err.message }, { status: 500 })
+  }
+}
